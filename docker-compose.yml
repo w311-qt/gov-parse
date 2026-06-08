@@ -1,0 +1,15 @@
+services:
+  bot:
+    build: .
+    image: tib-bot
+    container_name: tib-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # SQLite и runtime_filters.json кладём в смонтированный том data/,
+      # чтобы база знаний и фильтры переживали перезапуск/пересборку.
+      DB_URL: sqlite:///data/tib.db
+      TZ: Europe/Moscow
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs

@@ -1,0 +1,23 @@
+# VCS / IDE
+.git/
+.idea/
+*.iml
+
+# Виртуальное окружение и кэши
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Тесты и образцы (в проде не нужны)
+tests/
+data/
+logs/
+
+# Секреты НЕ пакуем в образ (передаются через env_file в рантайме)
+.env
+
+# Документация
+*.md

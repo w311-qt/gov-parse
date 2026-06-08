@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Контакты — СтройДом</title>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/">Главная</a>
+      <a href="/contacts">Контакты</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Контакты</h1>
+
+    <section>
+      <h2>Офис в Москве</h2>
+      <p>Адрес: г. Москва, ул. Строительная, д. 15, оф. 301</p>
+      <p>Телефон: +7-495-123-45-67</p>
+      <p>Доп. телефон: +7 (916) 987-65-43</p>
+      <p>Email: <a href="mailto:office@stroydome.ru">office@stroydome.ru</a></p>
+      <p>Email менеджера: <a href="mailto:manager@stroydome.ru">manager@stroydome.ru</a></p>
+    </section>
+
+    <section>
+      <h2>Мессенджеры</h2>
+      <p>Telegram: <a href="https://t.me/stroydome_official">t.me/stroydome_official</a></p>
+      <p>WhatsApp: <a href="https://wa.me/79161234567">wa.me/79161234567</a></p>
+      <p>ВКонтакте: <a href="https://vk.com/stroydome_group">vk.com/stroydome_group</a></p>
+    </section>
+
+    <section>
+      <h2>Руководство</h2>
+      <p>Генеральный директор: Иванов Иван Иванович</p>
+      <p>Коммерческий директор: Петрова Мария Сергеевна</p>
+    </section>
+
+    <!-- Дополнительная форма обратной связи -->
+    <section>
+      <h2>Задать вопрос</h2>
+      <form action="/question" method="post">
+        <input type="text" name="name" placeholder="Имя">
+        <input type="email" name="email" placeholder="Email">
+        <textarea name="body" placeholder="Вопрос или комментарий"></textarea>
+        <button type="submit">Задать вопрос</button>
+      </form>
+    </section>
+
+    <!-- Заведомо плохой номер для проверки фильтрации -->
+    <p style="display:none">test@example.com should be filtered</p>
+    <p style="display:none">logo@2x.png should be filtered</p>
+  </main>
+</body>
+</html>

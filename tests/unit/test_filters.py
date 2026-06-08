@@ -1,0 +1,184 @@
+"""Unit tests for app/services/filters.py — со стеммингом и алиасами регионов."""
+import pytest
+from app.sources.base import RawTender
+from app.services.filters import matches_filters, keyword_matches, region_matches
+
+
+def _raw(
+    region: str | None = "Москва",
+    title: str = "Ремонт кровли",
+    description: str = "",
+    customer: str = "",
+) -> RawTender:
+    return RawTender(
+        tender_number="TEST-001",
+        title=title,
+        description=description,
+        region=region,
+        customer=customer,
+    )
+
+
+# ---------------------------------------------------------------------------
+# keyword_matches — стемминг и OR-семантика
+# ---------------------------------------------------------------------------
+
+class TestKeywordMatches:
+    def test_кровля_matches_кровли(self):
+        """Ключевое слово «кровля» должно находить «кровли» (ключевой баг)."""
+        assert keyword_matches("Ремонт кровли здания", ["кровля"]) is True
+
+    def test_ремонт_matches_ремонта(self):
+        assert keyword_matches("капитальный ремонта", ["ремонт"]) is True
+
+    def test_ремонт_matches_ремонтные(self):
+        assert keyword_matches("ремонтные работы", ["ремонт"]) is True
+
+    def test_or_semantics_matches_second_keyword(self):
+        """OR: достаточно совпадения одного ключевого слова."""
+        assert keyword_matches("фасадные работы", ["кровля", "фасад"]) is True
+
+    def test_кровля_does_not_match_кровать(self):
+        """Стем «кровл» ≠ стему «кроват» — не должно быть ложного совпадения."""
+        assert keyword_matches("замена кровати в палате", ["кровля"]) is False
+
+    def test_empty_keywords_true(self):
+        assert keyword_matches("любой текст", []) is True
+
+    def test_empty_text_no_match(self):
+        assert keyword_matches("", ["ремонт"]) is False
+
+    def test_exact_match(self):
+        assert keyword_matches("поставка оборудования", ["поставка"]) is True
+
+    def test_case_insensitive(self):
+        assert keyword_matches("РЕМОНТ КРОВЛИ", ["ремонт"]) is True
+
+
+# ---------------------------------------------------------------------------
+# keyword_matches через matches_filters — customer field
+# ---------------------------------------------------------------------------
+
+class TestCustomerField:
+    def test_keyword_found_in_customer(self):
+        """Ключевое слово в поле customer тоже должно давать совпадение."""
+        raw = _raw(
+            title="Услуги охраны",
+            description="",
+            customer="Городская больница №5",
+        )
+        assert matches_filters(raw, regions=[], keywords=["больница"]) is True
+
+    def test_keyword_only_in_title(self):
+        raw = _raw(title="Ремонт системы отопления", customer="МУП Горводоканал")
+        assert matches_filters(raw, regions=[], keywords=["ремонт"]) is True
+
+    def test_keyword_only_in_description(self):
+        raw = _raw(title="Закупка", description="ремонт кровли здания")
+        assert matches_filters(raw, regions=[], keywords=["кровля"]) is True
+
+
+# ---------------------------------------------------------------------------
+# region_matches — нормализация и алиасы
+# ---------------------------------------------------------------------------
+
+class TestRegionMatches:
+    def test_спб_matches_санкт_петербург(self):
+        assert region_matches("Санкт-Петербург г", ["СПб"]) is True
+
+    def test_янао_matches_ямало_ненецкий(self):
+        assert region_matches("Ямало-Ненецкий автономный округ", ["ЯНАО"]) is True
+
+    def test_якутия_matches_саха(self):
+        """EIS показывает «Саха (Якутия) Респ» — фрагмент «якути» должен совпадать."""
+        assert region_matches("Саха (Якутия) Респ", ["Якутия"]) is True
+
+    def test_саха_matches_якутия_eis(self):
+        assert region_matches("Саха (Якутия) Респ", ["Саха"]) is True
+
+    def test_москва_matches_москва(self):
+        assert region_matches("Москва г", ["Москва"]) is True
+
+    def test_москва_not_matches_московская_область(self):
+        """«Москва» → фрагмент «москва», которого НЕТ в «московская область»."""
+        # «москва» как подстрока встречается в «московская»? Нет — «московская».
+        # Дополнительная проверка: пользователь хочет только Москву, не МО.
+        assert region_matches("Московская область", ["Москва"]) is False
+
+    def test_московская_область_не_Москва(self):
+        """Обратная проверка: «Московская область» не матчит на «Москва»."""
+        result = region_matches("Московская область", ["Москва"])
+        assert result is False
+
+    def test_подмосковье_matches_московская_область(self):
+        assert region_matches("Московская область", ["подмосковье"]) is True
+
+    def test_empty_regions_true(self):
+        assert region_matches("Москва", []) is True
+
+    def test_none_region_with_filter_false(self):
+        assert region_matches(None, ["Москва"]) is False
+
+    def test_case_insensitive(self):
+        assert region_matches("МОСКВА", ["Москва"]) is True
+
+    def test_ё_normalization(self):
+        """Регион с «ё» нормализуется через ё→е."""
+        assert region_matches("Орёл обл", ["Орел"]) is True
+
+    def test_татарстан(self):
+        assert region_matches("Татарстан Респ", ["татарстан"]) is True
+
+    def test_хмао_matches(self):
+        assert region_matches("Ханты-Мансийский автономный округ", ["ХМАО"]) is True
+
+
+# ---------------------------------------------------------------------------
+# matches_filters — интеграционные случаи
+# ---------------------------------------------------------------------------
+
+class TestMatchesFilters:
+    def test_empty_filters_pass_all(self):
+        raw = _raw()
+        assert matches_filters(raw, regions=[], keywords=[]) is True
+
+    def test_region_include_match(self):
+        raw = _raw(region="Москва")
+        assert matches_filters(raw, regions=["Москва"], keywords=[]) is True
+
+    def test_region_include_no_match(self):
+        raw = _raw(region="Казань")
+        assert matches_filters(raw, regions=["Москва"], keywords=[]) is False
+
+    def test_keyword_match_exact(self):
+        raw = _raw(title="Поставка компьютерной техники")
+        assert matches_filters(raw, regions=[], keywords=["компьютер"]) is True
+
+    def test_keyword_match_inflected(self):
+        """«ремонт» находит «Ремонт кровли» (прежде падало)."""
+        raw = _raw(title="Ремонт кровли здания")
+        assert matches_filters(raw, regions=[], keywords=["кровля"]) is True
+
+    def test_keyword_no_match(self):
+        raw = _raw(title="Поставка мебели")
+        assert matches_filters(raw, regions=[], keywords=["ремонт"]) is False
+
+    def test_region_and_keyword_both_match(self):
+        raw = _raw(region="Санкт-Петербург", title="Клининговые услуги")
+        assert matches_filters(raw, regions=["СПб"], keywords=["клининг"]) is True
+
+    def test_region_match_keyword_no_match(self):
+        raw = _raw(region="Москва", title="Строительство дороги")
+        assert matches_filters(raw, regions=["Москва"], keywords=["клининг"]) is False
+
+    def test_no_region_in_tender(self):
+        raw = RawTender(tender_number="T", title="Ремонт", region=None)
+        assert matches_filters(raw, regions=["Москва"], keywords=[]) is False
+
+    def test_case_insensitive_region(self):
+        raw = _raw(region="МОСКВА")
+        assert matches_filters(raw, regions=["Москва"], keywords=[]) is True
+
+    def test_case_insensitive_keyword(self):
+        raw = _raw(title="РЕМОНТ кровли")
+        assert matches_filters(raw, regions=[], keywords=["ремонт"]) is True

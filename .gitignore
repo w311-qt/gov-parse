@@ -1,0 +1,59 @@
+# ── Секреты / окружение ───────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Python ────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.eggs/
+*.egg-info/
+build/
+dist/
+
+# ── Виртуальные окружения ─────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Тесты / покрытие / линтеры / типизация ────────────
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# ── База данных и рантайм-данные ──────────────────────
+# (образцы data/eis_samples/*.html — НЕ игнорируем, нужны тестам)
+*.db
+*.sqlite
+*.sqlite3
+data/runtime_filters.json
+
+# ── Логи ──────────────────────────────────────────────
+logs/
+*.log
+
+# ── ОС ────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE: личные файлы игнорируем, общие настройки проекта — нет ─
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/shelf/
+.idea/dictionaries/
+.idea/httpRequests/
+.vscode/
+
+# ── Артефакты разбора ТЗ ──────────────────────────────
+_tz_extracted.txt
+*.pdf
