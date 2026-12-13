@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Iterable
 
 from sqlalchemy.orm import Session
 
@@ -13,7 +14,7 @@ from app.services.companies import upsert_company, add_contacts
 from app.services.dedup import find_tender, is_duplicate
 from app.services.filters import matches_profiles
 from app.services.normalize import normalized_fields
-from app.sources.base import TenderSource
+from app.sources.base import RawTender, TenderSource
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +45,11 @@ class MonitoringService:
             k = keywords if keywords is not None else settings.keyword_list
             self.profiles = [{"regions": r, "keywords": k, "law": None}] if (r or k) else []
 
-    def ingest(self, session: Session) -> IngestResult:
+    def ingest(self, session: Session, raws: Iterable[RawTender] | None = None) -> IngestResult:
+        """raws — уже загруженные тендеры (иначе берутся из source.fetch())."""
         result = IngestResult()
 
-        for raw in self.source.fetch():
+        for raw in (raws if raws is not None else self.source.fetch()):
             try:
                 # --- фильтрация ---
                 if not matches_profiles(raw, self.profiles):

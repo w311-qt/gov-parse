@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # Источник данных для пайплайна
-    source: str = "fixture"         # "fixture" | "eis_notices" | "eis_contracts"
+    source: str = "fixture"         # "fixture" | "eis_notices" | "eis_contracts" | "gosplan"
     eis_search_string: str = ""     # пусто = брать из keywords
     eis_fz44: bool = True
     eis_fz223: bool = True          # 223-ФЗ тоже тянем — иначе фильтр по 223 пуст
@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     # Увеличьте, если регион редкий и попадается менее 1 раза на страницу.
     eis_max_results: int = 20
     eis_reestr_numbers: str = ""    # через запятую, для source=eis_contracts
+
+    # GosPlan API (source=gosplan). Тестовый сервер без ключа: 10 запросов/мин на IP.
+    gosplan_base_url: str = "https://v2test.gosplan.info"
+    gosplan_api_key: str = ""
+    gosplan_max_results: int = 300  # на один запрос и закон
 
     # Параметры исторического ингеста (построение базы знаний по контрактам)
     history_enabled: bool = False

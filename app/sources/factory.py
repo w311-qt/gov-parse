@@ -65,6 +65,7 @@ def build_source() -> TenderSource:
     Поддерживаемые значения settings.source:
         "eis_notices"   — EisNoticesSource (мониторинговый фид извещений ЕИС)
         "eis_contracts" — EisPortalSource (карточки контрактов по номерам)
+        "gosplan"       — GosPlanSource (REST API GosPlan, запросы из наборов пользователей)
         всё остальное   — FixtureSource (фикстуры, безопасный режим по умолчанию)
     """
     from app.config import settings
@@ -108,6 +109,36 @@ def build_source() -> TenderSource:
             type(src).__name__, search_strings, settings.eis_fz44,
             settings.eis_fz223, settings.eis_max_results,
         )
+        return src
+
+    if source_name == "gosplan":
+        from datetime import datetime
+        from app import prefs
+        from app.sources.gosplan import GosPlanSource, region_codes
+
+        queries = prefs.get_gosplan_queries()[:_MAX_SEARCHES]
+        if not queries:
+            codes = region_codes(settings.region_list) if settings.region_list else []
+            if codes:
+                queries = [{"region": codes}]
+            else:
+                queries = [{"object_info": k} for k in settings.keyword_list[:_MAX_SEARCHES] if len(k) >= 3]
+            queries = queries or [{}]
+
+        date_from = prefs.get_search_date_from()
+        if date_from:
+            date_from = datetime.strptime(date_from, "%d.%m.%Y").date().isoformat()
+
+        src = GosPlanSource(
+            queries=queries,
+            fz44=settings.eis_fz44,
+            fz223=settings.eis_fz223,
+            max_results=settings.gosplan_max_results,
+            date_from=date_from,
+            base_url=settings.gosplan_base_url,
+            api_key=settings.gosplan_api_key,
+        )
+        logger.info("build_source: GosPlanSource (queries=%r, date_from=%s)", queries, date_from)
         return src
 
     if source_name == "eis_contracts":

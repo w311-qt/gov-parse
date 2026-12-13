@@ -40,14 +40,20 @@ def process_tender(
     session: Session,
     tender: Tender,
     discovery: ContactDiscoveryService,
+    discovered: set[int] | None = None,
 ) -> ProcessedTender:
-    """Анализ одного тендера: категория → кандидаты → контакты."""
+    """Анализ одного тендера: категория → кандидаты → контакты.
+
+    discovered — id компаний, уже проверенных в этом цикле: их сайты не обходим повторно.
+    """
+    discovered = set() if discovered is None else discovered
     ensure_category(session, tender)
     candidates = build_candidates(session, tender, top_n=5)
     contacts_total = 0
     for tc in candidates:
         company = tc.company
-        if company:
+        if company and company.id not in discovered:
+            discovered.add(company.id)
             result = discovery.discover(session, company)
             contacts_total += result.found
     return ProcessedTender(
@@ -70,13 +76,18 @@ async def run_pipeline(
 
     src = source or build_source()
     discovery = ContactDiscoveryService()
+    discovered: set[int] = set()
     results: list[ProcessedTender] = []
+
+    # fetch синхронный и может долго ждать (лимиты API) — не блокируем event loop бота.
+    raws = await asyncio.to_thread(lambda: list(src.fetch()))
 
     with get_session() as session:
         # Фильтрация теперь персональная и происходит при выдаче (/digest и т.п.),
         # поэтому в БД складываем широкий пул без фильтра по пользователю.
         svc = MonitoringService(src, profiles=[])
-        ingest = svc.ingest(session)
+        ingest = svc.ingest(session, raws)
+        session.commit()  # обработка ниже долгая — не держим блокировку SQLite
         logger.info(
             "Ingest завершён: новых=%d, дублей=%d, отфильтровано=%d, ошибок=%d",
             ingest.new, ingest.duplicates, ingest.filtered, ingest.errors,
@@ -88,7 +99,10 @@ async def run_pipeline(
                 if tender is None:
                     logger.warning("Тендер id=%d не найден после ingest", tid)
                     continue
-                pt = process_tender(session, tender, discovery)
+                pt = await asyncio.to_thread(
+                    process_tender, session, tender, discovery, discovered
+                )
+                session.commit()
                 results.append(pt)
 
                 if notifier is not None:
@@ -96,6 +110,7 @@ async def run_pipeline(
                     card = cards.render_tender_card(session, tender)
                     await notifier.broadcast(card)
             except Exception as exc:
+                session.rollback()
                 logger.error("Ошибка обработки тендера id=%d: %s", tid, exc, exc_info=True)
 
     total_candidates = sum(r.candidate_count for r in results)

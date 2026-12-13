@@ -257,3 +257,26 @@ def get_search_date_from() -> str | None:
     if max_days <= 0:
         return None
     return (datetime.now() - timedelta(days=max_days)).strftime("%d.%m.%Y")
+
+
+def get_gosplan_queries() -> list[dict]:
+    """Запросы для GosPlan API из наборов всех пользователей.
+
+    Наборы с регионами сливаются в ОДИН запрос по кодам регионов (слова потом
+    фильтруются при выдаче); наборы без регионов (или с нераспознанными) — по
+    запросу object_info на каждое слово (API требует >= 3 символов).
+    """
+    from app.sources.gosplan import region_codes
+
+    codes: set[int] = set()
+    words: list[str] = []
+    for profs in _all_users().values():
+        for p in profs:
+            found = region_codes(p["regions"]) if p.get("regions") else []
+            if found:
+                codes.update(found)
+                continue
+            for k in p.get("keywords", []):
+                if len(k) >= 3 and k not in words:
+                    words.append(k)
+    return ([{"region": sorted(codes)}] if codes else []) + [{"object_info": k} for k in words]
