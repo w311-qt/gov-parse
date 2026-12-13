@@ -32,18 +32,22 @@ async def _main() -> None:
     logger.info("База данных инициализирована")
 
     bot = build_bot()
-    notifier = TelegramNotifier(bot) if bot else NullNotifier()
+    # Доставка по умолчанию pull: рассылку включаем только при auto_broadcast=True.
+    if bot and settings.auto_broadcast:
+        notifier = TelegramNotifier(bot)
+        logger.info("Режим доставки: push (auto_broadcast=True)")
+    else:
+        notifier = NullNotifier()
+        logger.info("Режим доставки: pull (команды /digest, /new, /today)")
 
     scheduler = build_scheduler(notifier=notifier)
     scheduler.start()
     logger.info("Планировщик запущен")
 
     if bot:
-        from aiogram import Dispatcher
-        from app.bot.handlers import router
+        from app.bot.main import build_dispatcher
 
-        dp = Dispatcher()
-        dp.include_router(router)
+        dp = build_dispatcher()
         logger.info("Запуск Telegram-бота (polling)...")
         try:
             await dp.start_polling(bot)

@@ -73,11 +73,9 @@ async def run_pipeline(
     results: list[ProcessedTender] = []
 
     with get_session() as session:
-        svc = MonitoringService(
-            src,
-            regions=prefs.get_regions(),
-            keywords=prefs.get_keywords(),
-        )
+        # Фильтрация теперь персональная и происходит при выдаче (/digest и т.п.),
+        # поэтому в БД складываем широкий пул без фильтра по пользователю.
+        svc = MonitoringService(src, profiles=[])
         ingest = svc.ingest(session)
         logger.info(
             "Ingest завершён: новых=%d, дублей=%d, отфильтровано=%d, ошибок=%d",
@@ -133,8 +131,9 @@ async def run_history_ingest(source: TenderSource | None = None) -> HistoryInges
             src,
             # Исполнители работают межрегионально; региональная близость
             # учитывается в скоринге, а не жёстко фильтрует историю.
-            regions=[],
-            keywords=prefs.get_keywords(),
+            # Берём объединение ключевых слов всех наборов, без региона/закона.
+            profiles=[{"regions": [], "keywords": prefs.get_all_keywords(), "law": None}]
+            if prefs.get_all_keywords() else [],
         )
         ingest = svc.ingest(session)
 

@@ -11,7 +11,7 @@ from app.db.models import Tender, TenderParticipation
 from app.db.session import get_session
 from app.services.companies import upsert_company, add_contacts
 from app.services.dedup import find_tender, is_duplicate
-from app.services.filters import matches_filters
+from app.services.filters import matches_profiles
 from app.services.normalize import normalized_fields
 from app.sources.base import TenderSource
 
@@ -33,10 +33,16 @@ class MonitoringService:
         source: TenderSource,
         regions: list[str] | None = None,
         keywords: list[str] | None = None,
+        profiles: list[dict] | None = None,
     ) -> None:
         self.source = source
-        self.regions = regions if regions is not None else settings.region_list
-        self.keywords = keywords if keywords is not None else settings.keyword_list
+        if profiles is not None:
+            self.profiles = profiles
+        else:
+            # Legacy-вход: один набор из regions/keywords (или настроек по умолчанию).
+            r = regions if regions is not None else settings.region_list
+            k = keywords if keywords is not None else settings.keyword_list
+            self.profiles = [{"regions": r, "keywords": k, "law": None}] if (r or k) else []
 
     def ingest(self, session: Session) -> IngestResult:
         result = IngestResult()
@@ -44,7 +50,7 @@ class MonitoringService:
         for raw in self.source.fetch():
             try:
                 # --- фильтрация ---
-                if not matches_filters(raw, self.regions, self.keywords):
+                if not matches_profiles(raw, self.profiles):
                     result.filtered += 1
                     continue
 

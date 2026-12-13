@@ -35,6 +35,18 @@ def _fmt_money(value) -> str:
         return str(value)
 
 
+def _fmt_date(value) -> str:
+    """Дата в виде ДД.ММ.ГГГГ; строку с ISO-датой тоже приводим к формату."""
+    try:
+        return value.strftime("%d.%m.%Y")
+    except AttributeError:
+        s = str(value)
+        # ISO 'YYYY-MM-DD...' → 'DD.MM.YYYY'
+        if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+            return f"{s[8:10]}.{s[5:7]}.{s[0:4]}"
+        return s
+
+
 def _truncate(text: str, max_len: int) -> str:
     if len(text) <= max_len:
         return text
@@ -64,6 +76,8 @@ def render_tender_card(session: Session, tender: "Tender") -> str:
         lines.append(f"\U0001f3f7 Категория: {_esc(tender.category)}")
     if tender.law:
         lines.append(f"⚖️ Закон: №{_esc(tender.law)}-ФЗ")
+    if tender.publish_date:
+        lines.append(f"\U0001f4c5 Опубликовано: {_fmt_date(tender.publish_date)}")
 
     if tender.description:
         desc = _truncate(tender.description, _DESC_LEN)

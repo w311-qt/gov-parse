@@ -38,6 +38,22 @@ def _create_tables():
     yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_runtime_files(tmp_path_factory):
+    """Redirect prefs/digest JSON to a temp dir so the real data/ files don't
+    leak filters into tests (env-var neutralization above doesn't cover the
+    on-disk runtime_filters.json). Per-test monkeypatch fixtures still override."""
+    import app.prefs as prefs_module
+    import app.digest_state as ds_module
+
+    d = tmp_path_factory.mktemp("runtime")
+    prefs_module._DATA_DIR = d
+    prefs_module._PREFS_FILE = d / "runtime_filters.json"
+    ds_module._DATA_DIR = d
+    ds_module._FILE = d / "digest_state.json"
+    yield
+
+
 @pytest.fixture()
 def db():
     """

@@ -35,6 +35,7 @@ htmlcov/
 *.sqlite
 *.sqlite3
 data/runtime_filters.json
+data/digest_state.json
 
 # ── Логи ──────────────────────────────────────────────
 logs/

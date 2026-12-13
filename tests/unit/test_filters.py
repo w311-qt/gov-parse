@@ -1,7 +1,12 @@
 """Unit tests for app/services/filters.py — со стеммингом и алиасами регионов."""
+from datetime import datetime
+
 import pytest
 from app.sources.base import RawTender
-from app.services.filters import matches_filters, keyword_matches, region_matches
+from app.services.filters import (
+    matches_filters, keyword_matches, region_matches,
+    matches_profiles, profile_matches, law_matches, date_matches,
+)
 
 
 def _raw(
@@ -182,3 +187,109 @@ class TestMatchesFilters:
     def test_case_insensitive_keyword(self):
         raw = _raw(title="РЕМОНТ кровли")
         assert matches_filters(raw, regions=[], keywords=["ремонт"]) is True
+
+
+# ---------------------------------------------------------------------------
+# law_matches
+# ---------------------------------------------------------------------------
+
+class TestLawMatches:
+    def test_no_profile_law_passes_any(self):
+        assert law_matches("44", None) is True
+        assert law_matches(None, None) is True
+
+    def test_law_exact_match(self):
+        assert law_matches("44", "44") is True
+        assert law_matches("223", "223") is True
+
+    def test_law_mismatch(self):
+        assert law_matches("223", "44") is False
+        assert law_matches(None, "44") is False
+
+
+# ---------------------------------------------------------------------------
+# Наборы фильтров — ключевая задача: привязка слов к региону
+# ---------------------------------------------------------------------------
+
+def _rt(region, title, law=None):
+    return RawTender(tender_number="T", title=title, region=region, law=law)
+
+
+class TestProfiles:
+    def test_empty_profiles_pass_all(self):
+        assert matches_profiles(_raw(), []) is True
+
+    def test_profile_region_and_keyword_and(self):
+        p = {"regions": ["Москва"], "keywords": ["кровля"]}
+        assert profile_matches(_rt("Москва", "Ремонт кровли"), p) is True
+        assert profile_matches(_rt("Москва", "Поставка мебели"), p) is False
+        assert profile_matches(_rt("Казань", "Ремонт кровли"), p) is False
+
+    def test_no_cross_contamination_between_profiles(self):
+        """Главный баг: слова из одного набора не должны срабатывать в чужом регионе."""
+        profiles = [
+            {"regions": ["Москва"], "keywords": ["кровля"]},
+            {"regions": ["СПб"], "keywords": ["оборудование"]},
+        ]
+        # нужное проходит
+        assert matches_profiles(_rt("Москва г", "Ремонт кровли"), profiles) is True
+        assert matches_profiles(_rt("Санкт-Петербург г", "Поставка оборудования"), profiles) is True
+        # перекрёстный мусор НЕ проходит
+        assert matches_profiles(_rt("Санкт-Петербург г", "Ремонт кровли"), profiles) is False
+        assert matches_profiles(_rt("Москва г", "Поставка оборудования"), profiles) is False
+
+    def test_profile_law_filter(self):
+        profiles = [{"regions": [], "keywords": ["ремонт"], "law": "44"}]
+        assert matches_profiles(_rt("Москва", "Ремонт", law="44"), profiles) is True
+        assert matches_profiles(_rt("Москва", "Ремонт", law="223"), profiles) is False
+
+
+# ---------------------------------------------------------------------------
+# date_matches — окно по дате публикации (последние N дней и/или год)
+# ---------------------------------------------------------------------------
+
+class TestDateMatches:
+    NOW = datetime(2026, 6, 23, 12, 0)
+
+    def test_no_constraint_passes(self):
+        assert date_matches(None) is True
+        assert date_matches(datetime(2020, 1, 1)) is True
+
+    def test_missing_date_with_constraint_fails(self):
+        assert date_matches(None, days=10, now=self.NOW) is False
+        assert date_matches(None, year=2026, now=self.NOW) is False
+
+    def test_within_days(self):
+        assert date_matches(datetime(2026, 6, 20), days=10, now=self.NOW) is True
+
+    def test_outside_days(self):
+        assert date_matches(datetime(2026, 6, 1), days=10, now=self.NOW) is False
+
+    def test_year_match(self):
+        assert date_matches(datetime(2026, 2, 1), year=2026, now=self.NOW) is True
+
+    def test_year_mismatch(self):
+        assert date_matches(datetime(2025, 12, 31), year=2026, now=self.NOW) is False
+
+    def test_days_and_year_combined(self):
+        # в пределах 10 дней И 2026 года
+        assert date_matches(datetime(2026, 6, 20), days=10, year=2026, now=self.NOW) is True
+        # в пределах 10 дней, но другой год → провал по году
+        assert date_matches(datetime(2025, 6, 20), days=10000, year=2026, now=self.NOW) is False
+
+
+class TestProfileDateFilter:
+    NOW = datetime(2026, 6, 23, 12, 0)
+
+    def _raw_dt(self, dt):
+        return RawTender(tender_number="T", title="брусчатка благоустройство",
+                         region="Москва", publish_date=dt)
+
+    def test_profile_with_days_and_year(self):
+        p = {"keywords": ["брусчатка"], "days": 10, "year": 2026}
+        # свежий 2026 — проходит (now по умолчанию; берём заведомо свежую дату)
+        # используем date_matches напрямую через profile, но now здесь = datetime.now()
+        # поэтому проверяем только логику отсутствия даты и года
+        assert profile_matches(
+            RawTender(tender_number="T", title="брусчатка", publish_date=None), p
+        ) is False  # нет даты при обязательном окне

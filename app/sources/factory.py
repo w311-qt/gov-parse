@@ -5,6 +5,10 @@ from app.sources.base import TenderSource
 
 logger = logging.getLogger(__name__)
 
+# Защитный предел: не больше скольких отдельных поисков ЕИС за один опрос
+# (по одному на ключевое слово). Защита от чрезмерной нагрузки при многих словах.
+_MAX_SEARCHES = 20
+
 
 def build_history_source() -> TenderSource:
     """
@@ -13,22 +17,43 @@ def build_history_source() -> TenderSource:
     search_string = settings.history_search_string или keywords; fz44/fz223/max — из настроек.
     """
     from app.config import settings
-    from app.sources.eis.portal import EisContractsSearchSource
+    from app.sources.eis.portal import EisContractsSearchSource, MultiSearchContractsSource
+    from app import prefs
 
-    search_string = (
-        settings.history_search_string.strip()
-        or " ".join(settings.keyword_list)
-        or None
-    )
-    src: TenderSource = EisContractsSearchSource(
-        search_string=search_string,
-        fz44=settings.history_fz44,
-        fz223=settings.history_fz223,
-        max_results=settings.history_max_results,
-    )
+    # Слова пользователей определяют, какие контракты тянем для базы исполнителей.
+    user_keywords = prefs.get_search_queries()[:_MAX_SEARCHES]
+    if user_keywords:
+        search_strings = user_keywords
+    else:
+        base = (
+            settings.history_search_string.strip()
+            or " ".join(settings.keyword_list)
+            or None
+        )
+        search_strings = [base]
+
+    date_from = prefs.get_search_date_from()
+
+    if len(search_strings) == 1:
+        src: TenderSource = EisContractsSearchSource(
+            search_string=search_strings[0],
+            fz44=settings.history_fz44,
+            fz223=settings.history_fz223,
+            max_results=settings.history_max_results,
+            date_from=date_from,
+        )
+    else:
+        src = MultiSearchContractsSource(
+            search_strings=search_strings,
+            fz44=settings.history_fz44,
+            fz223=settings.history_fz223,
+            max_results=settings.history_max_results,
+            date_from=date_from,
+        )
     logger.info(
-        "build_history_source: EisContractsSearchSource (search=%r, fz44=%s, fz223=%s, max=%d)",
-        search_string, settings.history_fz44, settings.history_fz223, settings.history_max_results,
+        "build_history_source: %s (searches=%r, fz44=%s, fz223=%s, max=%d)",
+        type(src).__name__, search_strings, settings.history_fz44,
+        settings.history_fz223, settings.history_max_results,
     )
     return src
 
@@ -47,22 +72,41 @@ def build_source() -> TenderSource:
     source_name = (settings.source or "fixture").strip().lower()
 
     if source_name == "eis_notices":
-        from app.sources.eis.portal import EisNoticesSource
+        from app.sources.eis.portal import EisNoticesSource, MultiSearchNoticesSource
+        from app import prefs
 
-        search_string = (
-            settings.eis_search_string.strip()
-            or " ".join(settings.keyword_list)
-            or None
-        )
-        src: TenderSource = EisNoticesSource(
-            search_string=search_string,
-            fz44=settings.eis_fz44,
-            fz223=settings.eis_fz223,
-            max_results=settings.eis_max_results,
-        )
+        # Источник ключевых слов: объединение наборов ВСЕХ пользователей.
+        # Каждое слово — отдельный поиск ЕИС, чтобы слова юзеров реально дёргали
+        # выдачу, а не только фильтровали готовый пул. Откат — на .env.
+        user_keywords = prefs.get_search_queries()[:_MAX_SEARCHES]
+        if user_keywords:
+            search_strings = user_keywords
+        else:
+            base = settings.eis_search_string.strip() or " ".join(settings.keyword_list) or None
+            search_strings = [base]
+
+        date_from = prefs.get_search_date_from()
+
+        if len(search_strings) == 1:
+            src: TenderSource = EisNoticesSource(
+                search_string=search_strings[0],
+                fz44=settings.eis_fz44,
+                fz223=settings.eis_fz223,
+                max_results=settings.eis_max_results,
+                date_from=date_from,
+            )
+        else:
+            src = MultiSearchNoticesSource(
+                search_strings=search_strings,
+                fz44=settings.eis_fz44,
+                fz223=settings.eis_fz223,
+                max_results=settings.eis_max_results,
+                date_from=date_from,
+            )
         logger.info(
-            "build_source: EisNoticesSource (search=%r, fz44=%s, fz223=%s, max=%d)",
-            search_string, settings.eis_fz44, settings.eis_fz223, settings.eis_max_results,
+            "build_source: %s (searches=%r, fz44=%s, fz223=%s, max=%d)",
+            type(src).__name__, search_strings, settings.eis_fz44,
+            settings.eis_fz223, settings.eis_max_results,
         )
         return src
 

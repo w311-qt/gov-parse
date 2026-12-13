@@ -2,9 +2,90 @@
 import pytest
 
 import app.config as config_module
-from app.sources.factory import build_source
+import app.prefs as prefs_module
+from app.sources.factory import build_source, build_history_source
 from app.sources.fixture import FixtureSource
-from app.sources.eis.portal import EisNoticesSource, EisPortalSource
+from app.sources.eis.portal import (
+    EisNoticesSource, EisPortalSource, MultiSearchNoticesSource,
+    EisContractsSearchSource, MultiSearchContractsSource,
+)
+
+
+@pytest.fixture
+def isolated_prefs(tmp_path, monkeypatch):
+    """Свежий per-test файл фильтров, чтобы наборы не текли между тестами."""
+    monkeypatch.setattr(prefs_module, "_DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(prefs_module, "_PREFS_FILE", tmp_path / "data" / "runtime_filters.json")
+    yield
+
+
+class TestMultiSearchNoticesSource:
+    def test_dedup_across_searches(self, monkeypatch):
+        from app.sources.eis import portal
+        from app.sources.base import RawTender
+
+        calls = []
+
+        class FakeSub:
+            def __init__(self, search_string=None, **kw):
+                self.s = search_string
+                calls.append(search_string)
+
+            def fetch(self):
+                if self.s == "кровля":
+                    yield RawTender(tender_number="1", title="t1")
+                    yield RawTender(tender_number="2", title="t2")
+                else:
+                    yield RawTender(tender_number="2", title="dup")  # дубль
+                    yield RawTender(tender_number="3", title="t3")
+
+        monkeypatch.setattr(portal, "EisNoticesSource", FakeSub)
+        src = portal.MultiSearchNoticesSource(["кровля", "мебель"], client=object())
+        nums = [r.tender_number for r in src.fetch()]
+        assert nums == ["1", "2", "3"]      # дубль "2" не повторился
+        assert calls == ["кровля", "мебель"]  # по поиску на слово
+
+
+class TestBuildSourceUserKeywords:
+    def test_user_keywords_drive_multi_search(self, monkeypatch, isolated_prefs):
+        monkeypatch.setattr(config_module.settings, "source", "eis_notices")
+        monkeypatch.setattr(config_module.settings, "eis_search_string", "из_env")
+        prefs_module.add_profile(111, "A", keywords=["кровля"])
+        prefs_module.add_profile(222, "B", keywords=["мебель", "кровля"])
+        src = build_source()
+        assert isinstance(src, MultiSearchNoticesSource)
+        # объединение слов всех пользователей, .env игнорируется
+        assert src._search_strings == ["кровля", "мебель"]
+
+    def test_single_user_keyword_uses_plain_source(self, monkeypatch, isolated_prefs):
+        monkeypatch.setattr(config_module.settings, "source", "eis_notices")
+        prefs_module.add_profile(111, "A", keywords=["кровля"])
+        src = build_source()
+        assert isinstance(src, EisNoticesSource)
+        assert src._search_string == "кровля"
+
+    def test_no_users_falls_back_to_env(self, monkeypatch, isolated_prefs):
+        monkeypatch.setattr(config_module.settings, "source", "eis_notices")
+        monkeypatch.setattr(config_module.settings, "eis_search_string", "из_env")
+        src = build_source()
+        assert isinstance(src, EisNoticesSource)
+        assert src._search_string == "из_env"
+
+
+class TestBuildHistorySourceUserKeywords:
+    def test_user_keywords_drive_multi_search(self, monkeypatch, isolated_prefs):
+        monkeypatch.setattr(config_module.settings, "history_search_string", "из_env")
+        prefs_module.add_profile(111, "A", keywords=["кровля"])
+        prefs_module.add_profile(222, "B", keywords=["мебель", "кровля"])
+        src = build_history_source()
+        assert isinstance(src, MultiSearchContractsSource)
+        assert src._search_strings == ["кровля", "мебель"]
+
+    def test_no_users_falls_back_to_env(self, monkeypatch, isolated_prefs):
+        monkeypatch.setattr(config_module.settings, "history_search_string", "из_env")
+        src = build_history_source()
+        assert isinstance(src, EisContractsSearchSource)
+        assert src._search_string == "из_env"
 
 
 class TestBuildSourceDefault:

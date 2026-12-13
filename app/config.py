@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     keywords: str = ""   # через запятую; пусто = без фильтра
 
     poll_interval_seconds: int = 300
+    # Доставка: False = pull (пользователь сам запрашивает /digest, /new, /today);
+    # True = push (автоматическая рассылка каждого нового тендера админам).
+    auto_broadcast: bool = False
     http_timeout_seconds: float = 10.0
     contact_discovery_timeout_seconds: float = 30.0
 
@@ -27,7 +30,7 @@ class Settings(BaseSettings):
     source: str = "fixture"         # "fixture" | "eis_notices" | "eis_contracts"
     eis_search_string: str = ""     # пусто = брать из keywords
     eis_fz44: bool = True
-    eis_fz223: bool = False
+    eis_fz223: bool = True          # 223-ФЗ тоже тянем — иначе фильтр по 223 пуст
     # Ширина скана за один опрос: сколько последних извещений загружать
     # с портала ЕИС перед клиентской фильтрацией по региону/ключевым словам.
     # Увеличьте, если регион редкий и попадается менее 1 раза на страницу.
