@@ -1,7 +1,8 @@
 """Фильтрация тендеров по регионам и ключевым словам.
 
 Особенности:
-- Ключевые слова: OR-семантика (совпадение любого) + русский стемминг.
+- Ключевые слова: OR-семантика (совпадение любого) + русский стемминг;
+  во фразе должны найтись все слова.
 - Регионы: клиентская нормализация с таблицей алиасов.
 """
 from __future__ import annotations
@@ -26,6 +27,7 @@ _ENDINGS = (
 
 _MIN_STEM = 3  # минимальная длина основы после усечения окончания
 
+_FLEETING_RE = re.compile(r"(?<=[а-я]{3})[ео]([а-я])$")
 _NON_WORD_RE = re.compile(r"[^а-яёa-z0-9]+")
 
 
@@ -45,6 +47,11 @@ def _stem(word: str) -> str:
         if w.endswith(ending) and len(w) - len(ending) >= _MIN_STEM:
             return w[: -len(ending)]
     return w
+
+
+def _drop_fleeting(stem: str) -> str:
+    """Убирает беглую гласную: «камен» → «камн», «плиток» → «плитк»."""
+    return _FLEETING_RE.sub(r"\1", stem)
 
 
 def _tokenize(text: str) -> list[str]:
@@ -118,30 +125,27 @@ def region_search_term(user_term: str) -> str:
 # Публичные функции сопоставления
 # ---------------------------------------------------------------------------
 
+def _word_matches(word: str, tokens: list[str]) -> bool:
+    """Слово совпало с токеном: равная основа или (от 3 символов) начало токена."""
+    stem = _stem(word)
+    if len(stem) < _MIN_STEM:
+        return stem in tokens
+    return any(t.startswith(stem) or _drop_fleeting(t) == _drop_fleeting(stem) for t in tokens)
+
+
 def keyword_matches(text: str, keywords: list[str]) -> bool:
     """OR-матч ключевых слов со стеммингом.
 
     Пустой список → True (нет фильтра).
-    Совпадение: стем токена равен стему ключевого слова (начало токена ≥ 3 символов).
+    Фраза («ремонт дороги») совпадает, если в тексте есть ВСЕ её слова —
+    в любой форме и порядке, не обязательно рядом.
     """
-    if not keywords:
+    phrases = [words for kw in keywords if (words := _tokenize(kw))]
+    if not phrases:
         return True
 
-    kw_stems = [_stem(kw) for kw in keywords if kw.strip()]
-    if not kw_stems:
-        return True
-
-    token_stems = [_stem(t) for t in _tokenize(text)]
-
-    for ks in kw_stems:
-        for ts in token_stems:
-            if len(ks) >= _MIN_STEM:
-                if ts == ks or ts.startswith(ks):
-                    return True
-            else:
-                if ts == ks:
-                    return True
-    return False
+    tokens = [_stem(t) for t in _tokenize(text)]
+    return any(all(_word_matches(w, tokens) for w in words) for words in phrases)
 
 
 def region_matches(region: str | None, regions: list[str]) -> bool:

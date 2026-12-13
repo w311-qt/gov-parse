@@ -59,6 +59,23 @@ class TestKeywordMatches:
     def test_case_insensitive(self):
         assert keyword_matches("РЕМОНТ КРОВЛИ", ["ремонт"]) is True
 
+    @pytest.mark.parametrize("text, phrase", [
+        ("Ремонт дороги", "ремонт дороги"),
+        ("Выполнение работ по ремонту автомобильных дорог", "ремонт дороги"),
+        ("Поставка бортового камня", "бортовой камень"),
+        ("Укладка тротуарных плиток", "тротуарная плитка"),
+        ("Поставка плитки 6К7", "плитка 6к7"),
+    ])
+    def test_phrase_matches_all_words_in_any_form(self, text, phrase):
+        assert keyword_matches(text, [phrase]) is True
+
+    @pytest.mark.parametrize("text", ["Ремонт кровли", "Содержание дорог", ""])
+    def test_phrase_needs_every_word(self, text):
+        assert keyword_matches(text, ["ремонт дороги"]) is False
+
+    def test_blank_keywords_mean_no_filter(self):
+        assert keyword_matches("любой текст", [" "]) is True
+
 
 # ---------------------------------------------------------------------------
 # keyword_matches через matches_filters — customer field
